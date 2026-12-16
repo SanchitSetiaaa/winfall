@@ -63,10 +63,10 @@ mod win {
 mod tests {
     #[test]
     fn the_run_value_quotes_the_path_and_starts_in_the_tray() {
-        let p = std::path::Path::new(r"C:\Users\A B\AppData\Local\Winfall\winfall.exe");
+        let p = std::path::Path::new(r"D:\Program Files\Winfall\Winfall.exe");
         assert_eq!(
             super::command_line(p),
-            r#""C:\Users\A B\AppData\Local\Winfall\winfall.exe" --background"#
+            r#""D:\Program Files\Winfall\Winfall.exe" --background"#
         );
     }
 }

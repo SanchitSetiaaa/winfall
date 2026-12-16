@@ -66,7 +66,7 @@
     "category": "Productivity",
     "shortDescription": "A voice and screen assistant for Windows",
     "longDescription": "Winfall lets you ask for something on your PC in plain words. It previews each step, asks before anything sensitive, and stops at once with Esc twice.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico", "icons/icon.png"],
     "resources": {
       "resources/keycheck.py": "resources/keycheck.py",
       "resources/demo-script.txt": "resources/demo-script.txt"
