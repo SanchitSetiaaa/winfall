@@ -408,6 +408,16 @@ pub struct AxQuery {
     pub app: Option<String>,
 }
 
+/// `live.transcript`: Live's running text, or (role user, final) the text
+/// of a push to talk the client asked to see first (`input.audio.end` hold).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct LiveTranscript {
+    pub role: String,
+    pub text: String,
+    #[serde(default)]
+    pub r#final: Option<bool>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct TaskUpdated {
     pub task_id: Value,
@@ -426,6 +436,7 @@ pub enum BrainEvent {
     Error(ErrorEvent),
     AxQuery(AxQuery),
     TaskUpdated(TaskUpdated),
+    Transcript(LiveTranscript),
     Other(String),
 }
 
@@ -454,6 +465,7 @@ impl BrainEvent {
             ev::ERROR => BrainEvent::Error(data(&env)?),
             ev::AX_QUERY => BrainEvent::AxQuery(data(&env)?),
             ev::TASK_UPDATED => BrainEvent::TaskUpdated(data(&env)?),
+            ev::LIVE_TRANSCRIPT => BrainEvent::Transcript(data(&env)?),
             other if BRAIN_TO_CLIENT.contains(&other) => BrainEvent::Other(other.to_string()),
             other => return Err(format!("unknown event {other}")),
         })
