@@ -466,6 +466,14 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    // The uninstaller, when asked to delete the app's data, removes the saved
+    // keys this way: no window, no second instance, nothing else touched.
+    if std::env::args().any(|a| a == crate::secrets::FORGET_KEYS_ARG) {
+        #[cfg(windows)]
+        std::process::exit(crate::secrets::forget_all(&crate::secrets::CredentialManager).min(1) as i32);
+        #[cfg(not(windows))]
+        return;
+    }
     let background = std::env::args().any(|a| a == crate::autostart::BACKGROUND_ARG);
     tauri::Builder::default()
         // First: a second launch only brings this one forward.

@@ -1,0 +1,12 @@
+{
+  "build": {
+    "beforeBuildCommand": ""
+  },
+  "bundle": {
+    "resources": {
+      "resources/keycheck.py": "resources/keycheck.py",
+      "resources/demo-script.txt": "resources/demo-script.txt",
+      "brain/": "brain/"
+    }
+  }
+}

@@ -22,6 +22,10 @@
   client and some dependency wheels); Smart App Control judges those by
   reputation.
 
+  With -BrainOnly it stops after step 3 and leaves the checked brain in
+  out\stage\brain (no client, no launchers, no MSI): the Winfall app's
+  installer (clients/windows-app/packaging) ships that folder.
+
 .EXAMPLE
   pwsh clients/windows/packaging/build-msi.ps1 -HostPython python
 #>
@@ -34,7 +38,9 @@ param(
   # A full Python of the same major.minor that runs pip (CI: actions/setup-python).
   [string] $HostPython = "python",
   [string] $Version = "0.2.0",
-  [string] $WixVersion = "5.0.2"
+  [string] $WixVersion = "5.0.2",
+  # Stage only the bundled brain (steps 2 and 3), for another installer.
+  [switch] $BrainOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,6 +54,7 @@ $Stage = Join-Path $Out "stage"
 if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "bin"), (Join-Path $Stage "brain") | Out-Null
 
+if (-not $BrainOnly) {
 Write-Host "1/4 client (release)"
 # No build-machine paths in the binary: panic locations name the checkout
 # and the cargo registry (which holds the user name); map both to neutral names.
@@ -61,6 +68,7 @@ try {
   $env:RUSTFLAGS = $PreviousRustFlags
 }
 Copy-Item -LiteralPath (Join-Path $Root "clients\target\release\freefall-windows.exe") -Destination (Join-Path $Stage "bin")
+}
 
 Write-Host "2/4 python.org embeddable Python $PythonVersion, checked and signed"
 $PythonUrl = "https://www.python.org/ftp/python/$PythonVersion/python-$PythonVersion-embed-amd64.zip"
@@ -227,6 +235,17 @@ if ($LASTEXITCODE -ne 0) { throw "the bundled brain does not import" }
 # What mcp needs of the pruned pywin32 (Job Objects for stdio child processes).
 & $Python -I -B -c "import pywintypes, win32api, win32con, win32job, mcp.os.win32.utilities; print('pywin32 ok')"
 if ($LASTEXITCODE -ne 0) { throw "pywin32 as pruned does not import" }
+if ($BrainOnly) {
+  # The same check as below for what was staged: no build-machine paths.
+  $Needles = @($Root, $Stage) | ForEach-Object { $_; $_.Replace('\', '/') } | Select-Object -Unique
+  $Hits = @(Get-ChildItem -LiteralPath $Stage -Recurse -File | Select-String -SimpleMatch -Pattern $Needles -List)
+  if ($Hits) {
+    $Hits | ForEach-Object { Write-Host "build path in: $($_.Path)" }
+    throw "build-machine paths left in the brain (see above)"
+  }
+  Write-Host "brain staged in $(Join-Path $Stage 'brain')"
+  return
+}
 # The launchers: freefall.cmd (the Start menu entry) starts the brain through
 # freefall-brain.cmd and asks for tasks; bin\freefall-brain.cmd runs that one
 # from PATH, which holds only bin\ (public #1105). cmd.exe runs them, so no

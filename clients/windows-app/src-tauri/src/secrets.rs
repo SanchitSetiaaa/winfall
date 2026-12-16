@@ -65,6 +65,16 @@ impl KeyStore for MemStore {
     }
 }
 
+/// The uninstaller's "delete app data" choice: remove every key Winfall
+/// saved. Returns how many could not be removed.
+pub const FORGET_KEYS_ARG: &str = "--forget-keys";
+pub fn forget_all(store: &dyn KeyStore) -> usize {
+    crate::providers::all_key_envs()
+        .into_iter()
+        .filter(|env| store.delete(env).is_err())
+        .count()
+}
+
 /// Text that may hold a key (brain output, an error) made safe to show or
 /// export: every saved key value and common token shapes are replaced.
 pub fn redact(text: &str, secrets: &[String]) -> String {
@@ -233,6 +243,17 @@ mod win {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forgetting_removes_every_saved_key() {
+        let m = MemStore::default();
+        m.set("OPENAI_API_KEY", "sk-proj-0123456789abcdef").unwrap();
+        m.set("ANTHROPIC_API_KEY", "sk-ant-0123456789abcdef").unwrap();
+        assert_eq!(forget_all(&m), 0);
+        for env in crate::providers::all_key_envs() {
+            assert!(!m.has(env), "{env}");
+        }
+    }
 
     #[test]
     fn only_offered_key_names_and_real_looking_keys_are_kept() {
