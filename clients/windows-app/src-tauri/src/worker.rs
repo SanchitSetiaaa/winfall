@@ -128,8 +128,9 @@ pub struct Ended {
     pub summary: String,
 }
 
-/// Run one task to its end on this thread. Emits events; returns the
-/// History entry (the caller saves it).
+/// Run one task to its end on this thread. Emits its events up to the end;
+/// returns the History entry. The caller saves it, then sends `Finished`,
+/// so whoever hears that the task ended finds it in History.
 pub fn run(
     r: TaskRequest,
     conn: Connection,
@@ -153,11 +154,6 @@ pub fn run(
         Ok(()) => drive(&r, mode, conn, platform, &sink, &broker, &stop),
     };
     broker.cancel_all();
-    sink.emit(UiEvent::Finished {
-        task: r.id,
-        outcome: ended.outcome,
-        summary: ended.summary.clone(),
-    });
     Entry {
         at: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

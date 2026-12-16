@@ -643,11 +643,6 @@ impl Core {
                     sharing: req.share.label(),
                     mode: req.mode,
                 });
-                self.sink.emit(UiEvent::Finished {
-                    task: id,
-                    outcome,
-                    summary: summary.clone(),
-                });
                 Entry {
                     at: std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
@@ -662,12 +657,20 @@ impl Core {
                 }
             }
         };
+        // Saved and the slot free before anyone hears the task ended: the
+        // History list then has it, and Start works at once.
+        let (outcome, summary) = (entry.outcome, entry.summary.clone());
         let _ = self.history.add(entry);
         let mut task = lock(&self.task);
         if task.as_ref().is_some_and(|r| r.id == id) {
             *task = None;
         }
         drop(task);
+        self.sink.emit(UiEvent::Finished {
+            task: id,
+            outcome,
+            summary,
+        });
         // A change made while the task ran applies now.
         self.reconfigure();
     }
