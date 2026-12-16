@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSEEVENTF_MOVE,
-    MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU, VK_RBUTTON,
-    VK_RWIN, VK_SHIFT,
+    MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_F24, VK_LBUTTON, VK_LWIN, VK_MBUTTON, VK_MENU,
+    VK_RBUTTON, VK_RWIN, VK_SHIFT,
 };
 
 use crate::events::{StepStatus, UiEvent};
@@ -218,16 +218,21 @@ fn on_the_real_desktop_allow_needs_the_persons_own_input_after_the_pause() {
     let (mut l, id) = ask_on_the_desktop("desktop-allow", &fx, |l, qid| {
         let b = l.core.broker.clone();
         b.shown(qid);
-        // Input from before the pause never counts.
-        person_moves_the_mouse();
+        // A key pressed before the pause never counts.
+        person_presses(VK_F24);
         assert!(b.answer(qid, true).is_err(), "before the pause");
         std::thread::sleep(crate::approvals::ARM + Duration::from_millis(100));
         b.armed(qid);
         // No input since the dialog was armed: Allow is refused.
         assert!(b.answer(qid, true).is_err(), "no input of the person's own");
+        // A mouse that only moves is not an answer either.
         person_moves_the_mouse();
         std::thread::sleep(Duration::from_millis(300));
-        b.answer(qid, true).expect("Allow after the person's own input");
+        assert_eq!(b.answer(qid, true), Err("no press by the person"));
+        // A key press of the person's own (F24: no app uses it) is.
+        person_presses(VK_F24);
+        std::thread::sleep(Duration::from_millis(300));
+        b.answer(qid, true).expect("Allow after the person's own press");
     });
     let (_, summary) = l.finished(id, Duration::from_secs(60));
     assert_eq!(closed(&l.seen), Some(true), "{summary}");
