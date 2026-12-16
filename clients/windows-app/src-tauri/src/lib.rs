@@ -23,7 +23,23 @@ pub mod steps;
 pub mod voice;
 pub mod worker;
 
-mod shell;
+pub(crate) mod shell;
+
+#[cfg(test)]
+mod shell_tests {
+    #[test]
+    fn every_hotkey_winfall_stores_is_one_the_shortcut_library_reads() {
+        for k in [
+            "Alt+Shift+W",
+            "Ctrl+Shift+Space",
+            "Ctrl+Win+F13",
+            "Ctrl+Alt+7",
+            "Win+Shift+K",
+        ] {
+            assert!(crate::shell::shortcut(k).is_some(), "{k}");
+        }
+    }
+}
 
 #[cfg(test)]
 mod live_tests;

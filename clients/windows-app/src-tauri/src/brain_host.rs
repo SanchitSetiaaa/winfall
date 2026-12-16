@@ -34,6 +34,8 @@ pub struct BrainSpec {
     pub stt: Option<String>,
     /// (environment variable, key) pairs for this brain only.
     pub keys: Vec<(String, String)>,
+    /// Other settings for this brain, never secret (the Demo's script).
+    pub env: Vec<(String, String)>,
 }
 
 impl std::fmt::Debug for BrainSpec {
@@ -45,8 +47,21 @@ impl std::fmt::Debug for BrainSpec {
             .field("decider", &self.decider)
             .field("stt", &self.stt)
             .field("keys", &names)
+            .field("env", &self.env)
             .finish()
     }
+}
+
+/// A file shipped in `resources/`: the installed copy, else the source
+/// tree's (a developer build).
+pub fn resource(resource_dir: Option<&Path>, name: &str) -> PathBuf {
+    if let Some(d) = resource_dir {
+        let p = d.join("resources").join(name);
+        if p.is_file() {
+            return p;
+        }
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join(name)
 }
 
 impl BrainSpec {
@@ -126,6 +141,9 @@ pub fn command(spec: &BrainSpec, port: u16, token: &str) -> Command {
         if n.starts_with("FREEFALL_") || n.starts_with("PYTHON") {
             cmd.env_remove(&name);
         }
+    }
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
     }
     let names: Vec<&str> = spec.keys.iter().map(|(k, _)| k.as_str()).collect();
     for (k, v) in &spec.keys {
@@ -406,7 +424,15 @@ impl Default for Restarts {
 pub fn fingerprint(spec: &BrainSpec) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    (&spec.python, &spec.provider, &spec.decider, &spec.stt, &spec.keys).hash(&mut h);
+    (
+        &spec.python,
+        &spec.provider,
+        &spec.decider,
+        &spec.stt,
+        &spec.keys,
+        &spec.env,
+    )
+        .hash(&mut h);
     h.finish()
 }
 
@@ -469,6 +495,7 @@ mod tests {
             decider: "local".into(),
             stt: None,
             keys: vec![("ANTHROPIC_API_KEY".into(), "sk-ant-test-0123456789".into())],
+            env: Vec::new(),
         }
     }
 

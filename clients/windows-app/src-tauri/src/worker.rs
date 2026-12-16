@@ -458,8 +458,12 @@ fn stopped_summary(steps: usize) -> Ended {
 }
 
 fn done_summary(preview: bool, acted: bool, steps: usize, said: &[String]) -> String {
-    if let Some(last) = said.last() {
-        return last.clone();
+    // A preview always ends in the app's own words: what it says is true
+    // whatever the model wrote, and the model's lines are shown as replies.
+    if !preview {
+        if let Some(last) = said.last() {
+            return last.clone();
+        }
     }
     match (preview, acted, steps) {
         (true, _, 0) => "Preview finished. Nothing was planned on screen.".into(),
@@ -513,7 +517,22 @@ pub fn brain_error(code: &str, message: &str) -> Option<String> {
             "Another Winfall or Freefall task is acting on this PC. Stop it first.".into()
         }
         "error" | "provider" | "model" | "task" => {
+            // Network first: a proxy or firewall that blocks the way out
+            // answers 403 too, and that is no reason to doubt the key.
             if has(&[
+                "connect",
+                "tunnel",
+                "timed out",
+                "timeout",
+                "network",
+                "resolve",
+                "dns",
+                "proxy",
+                "unreachable",
+                "getaddrinfo",
+            ]) {
+                "The model could not be reached. Check this PC's internet connection, then try again.".into()
+            } else if has(&[
                 "401",
                 "403",
                 "unauthorized",
@@ -525,18 +544,6 @@ pub fn brain_error(code: &str, message: &str) -> Option<String> {
                 "The model did not accept your key. Check it in Settings with Test connection.".into()
             } else if has(&["402", "429", "quota", "credit", "rate limit", "insufficient"]) {
                 "The model's account is out of credit or over its limit.".into()
-            } else if has(&[
-                "connect",
-                "timed out",
-                "timeout",
-                "network",
-                "resolve",
-                "dns",
-                "proxy",
-                "unreachable",
-                "getaddrinfo",
-            ]) {
-                "The model could not be reached. Check this PC's internet connection, then try again.".into()
             } else if code == "task" {
                 "Something went wrong in Winfall's assistant. Try again.".into()
             } else {
@@ -616,6 +623,11 @@ mod tests {
         let failed = |m: &str| brain_error("error", m).unwrap();
         assert!(failed("Model call failed (openai:x): 401 Unauthorized").contains("did not accept your key"));
         assert!(failed("Model call failed (openai:x): ConnectError: [Errno -3]").contains("could not be reached"));
+        // A proxy or firewall that refuses the way out says 403 as well.
+        assert!(
+            failed("Model call failed (openai:x): ProxyError: 403 Forbidden (no rule allows this host)")
+                .contains("could not be reached")
+        );
         assert!(failed("Model call failed (openai:x): 429 quota").contains("out of credit"));
         assert!(failed("Model call failed (openai:x): 500 boom").contains("could not answer"));
         // The brain's own words (which may quote the screen) are not shown.

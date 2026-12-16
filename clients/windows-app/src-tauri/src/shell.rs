@@ -145,14 +145,24 @@ fn windows_build() -> u32 {
     String::from_utf16_lossy(&buf[..n]).trim().parse().unwrap_or(0)
 }
 
+/// A stored hotkey ("Ctrl+Win+Space") as the shortcut library reads it
+/// (it calls the Windows key Super).
+pub fn shortcut(text: &str) -> Option<Shortcut> {
+    let parts: Vec<&str> = text
+        .split('+')
+        .map(|p| if p.eq_ignore_ascii_case("win") { "Super" } else { p })
+        .collect();
+    Shortcut::from_str(&parts.join("+")).ok()
+}
+
 /// Register the two hotkeys from settings. A taken hotkey is reported, not
 /// fatal.
 fn register_hotkeys(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let shell = app.state::<Shell>();
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    let bar = Shortcut::from_str(&s.hotkey_bar).ok();
-    let talk = Shortcut::from_str(&s.hotkey_talk).ok();
+    let bar = shortcut(&s.hotkey_bar);
+    let talk = shortcut(&s.hotkey_talk);
     let mut problems = Vec::new();
     if let Some(b) = bar
         && gs.register(b).is_err()

@@ -1,0 +1,5 @@
+say "Here is how a task looks. In Preview I only plan each step: nothing is clicked or typed, and nothing leaves this PC."
+move 40 30
+click 40 30
+type "hello from Winfall"
+done "The example is over."

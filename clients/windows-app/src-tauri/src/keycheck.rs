@@ -121,15 +121,7 @@ pub fn check(python: &Path, script: &Path, p: &Provider, model: &str, key: Optio
 /// Where the script is: next to the app's resources, or in the source tree
 /// for a developer build.
 pub fn script(resource_dir: Option<&Path>) -> std::path::PathBuf {
-    if let Some(d) = resource_dir {
-        let p = d.join("resources").join("keycheck.py");
-        if p.is_file() {
-            return p;
-        }
-    }
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("resources")
-        .join("keycheck.py")
+    crate::brain_host::resource(resource_dir, "keycheck.py")
 }
 
 #[cfg(test)]

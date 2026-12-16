@@ -172,7 +172,14 @@ impl Core {
                 .map(|p| ProviderView {
                     provider: *p,
                     key_saved: p.key_env.is_some_and(|k| self.keys.has(k)),
-                    recipient: providers::recipient(p, if p.id == settings.provider { &settings.model } else { "" }),
+                    recipient: providers::recipient(
+                        p,
+                        if p.id == settings.provider && !settings.model.is_empty() {
+                            &settings.model
+                        } else {
+                            p.default_model
+                        },
+                    ),
                 })
                 .collect(),
             settings,
@@ -358,8 +365,18 @@ impl Core {
                 stt = Some(STT.to_string());
             }
         }
+        let mut env = Vec::new();
         let (provider, decider) = match &self.brain_override {
             Some((spec, decider)) => (spec.clone(), decider.clone()),
+            None if p.id == "demo" => {
+                // Winfall's own Demo script, in its own words.
+                let script = brain_host::resource(self.resource_dir.as_deref(), "demo-script.txt");
+                env.push((
+                    "FREEFALL_FAKE_SCRIPT_FILE".to_string(),
+                    script.to_string_lossy().into_owned(),
+                ));
+                ("fake:winfall".to_string(), providers::decider(p, &s.model))
+            }
             None => (providers::spec(p, &s.model), providers::decider(p, &s.model)),
         };
         Ok(BrainSpec {
@@ -369,6 +386,7 @@ impl Core {
             decider,
             stt,
             keys,
+            env,
         })
     }
 

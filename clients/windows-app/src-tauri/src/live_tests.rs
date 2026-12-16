@@ -166,10 +166,27 @@ fn demo_previews_every_step_and_is_saved_in_history() {
         "{steps:?}"
     );
     assert!(
-        steps.iter().any(|(t, _)| t == "Would type “hello from Freefall”"),
+        steps.iter().any(|(t, _)| t == "Would type “hello from Winfall”"),
         "{steps:?}"
     );
-    assert!(l.seen.iter().any(|e| matches!(e, UiEvent::Reply { .. })));
+    // Winfall's own script and words: no jargon, and an honest ending.
+    assert!(
+        summary.starts_with("Preview finished") && summary.contains("Nothing was clicked or typed"),
+        "{summary}"
+    );
+    let replies: Vec<&String> = l
+        .seen
+        .iter()
+        .filter_map(|e| match e {
+            UiEvent::Reply { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(!replies.is_empty());
+    assert!(
+        replies.iter().all(|r| !r.to_lowercase().contains("dry run")),
+        "{replies:?}"
+    );
     assert!(l.seen.iter().any(|e| matches!(e,
         UiEvent::TaskStarted { mode: TaskMode::Preview, sharing, .. } if sharing == "Test app")));
     let h = l.core.history();
