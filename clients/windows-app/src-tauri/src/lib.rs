@@ -41,6 +41,8 @@ mod shell_tests {
     }
 }
 
+#[cfg(all(test, windows))]
+mod desktop_tests;
 #[cfg(test)]
 mod live_tests;
 

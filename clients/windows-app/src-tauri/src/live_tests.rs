@@ -7,24 +7,34 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::app::{Core, Options};
+use crate::approvals::InputEvidence;
 use crate::brain_host::TEST_ENV;
 use crate::events::{AssistantStatus, Recorder, StepStatus, UiEvent};
 use crate::history::Outcome;
 use crate::secrets::{KeyStore, MemStore};
 use crate::settings::{Settings, TaskMode, Voice};
-use crate::worker::{FakePlatform, Share};
+use crate::worker::{FakePlatform, Platform, Share};
 
 static SERIAL: Mutex<()> = Mutex::new(());
 
+/// The brain's interpreter: WINFALL_PYTHON (CI), else the repository's venv.
 fn python() -> Option<PathBuf> {
-    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../.venv/bin/python");
-    p.is_file().then_some(p)
+    if let Some(p) = std::env::var_os("WINFALL_PYTHON").map(PathBuf::from)
+        && p.is_file()
+    {
+        return Some(p);
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    [".venv/bin/python", ".venv/Scripts/python.exe"]
+        .iter()
+        .map(|v| repo.join(v))
+        .find(|p| p.is_file())
 }
 
-struct Live {
-    core: Arc<Core>,
-    rec: Arc<Recorder>,
-    seen: Vec<UiEvent>,
+pub(crate) struct Live {
+    pub(crate) core: Arc<Core>,
+    pub(crate) rec: Arc<Recorder>,
+    pub(crate) seen: Vec<UiEvent>,
     keys: Arc<MemStore>,
     _guard: MutexGuard<'static, ()>,
 }
@@ -36,6 +46,25 @@ fn dir(name: &str) -> PathBuf {
 }
 
 fn live(name: &str, env: &[(&str, &str)], brain: Option<(&str, &str)>, stt: Option<&str>) -> Option<Live> {
+    live_on(
+        name,
+        env,
+        brain,
+        stt,
+        Arc::new(FakePlatform),
+        crate::approvals::no_evidence(),
+    )
+}
+
+/// `live` on a given platform: the desktop tests pass the real one.
+pub(crate) fn live_on(
+    name: &str,
+    env: &[(&str, &str)],
+    brain: Option<(&str, &str)>,
+    stt: Option<&str>,
+    platform: Arc<dyn Platform>,
+    evidence: InputEvidence,
+) -> Option<Live> {
     let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let Some(py) = python() else {
         eprintln!("skipped: no repository venv");
@@ -48,9 +77,9 @@ fn live(name: &str, env: &[(&str, &str)], brain: Option<(&str, &str)>, stt: Opti
         dir: dir(name),
         resource_dir: None,
         keys: keys.clone(),
-        platform: Arc::new(FakePlatform),
+        platform,
         sink: rec.clone(),
-        evidence: crate::approvals::no_evidence(),
+        evidence,
         autostart: Box::new(|_| Ok(())),
         python: Some((py, false)),
         stt: stt.map(str::to_string),
@@ -69,7 +98,7 @@ fn live(name: &str, env: &[(&str, &str)], brain: Option<(&str, &str)>, stt: Opti
 
 impl Live {
     /// Wait for an event matching `f`; returns it.
-    fn until(&mut self, what: &str, wait: Duration, f: impl Fn(&UiEvent) -> bool) -> UiEvent {
+    pub(crate) fn until(&mut self, what: &str, wait: Duration, f: impl Fn(&UiEvent) -> bool) -> UiEvent {
         let deadline = Instant::now() + wait;
         let mut from = 0;
         loop {
@@ -87,7 +116,7 @@ impl Live {
         }
     }
 
-    fn ready(&mut self) {
+    pub(crate) fn ready(&mut self) {
         self.until("ready", Duration::from_secs(60), |e| {
             matches!(
                 e,
@@ -99,7 +128,7 @@ impl Live {
         });
     }
 
-    fn finished(&mut self, task: u64, wait: Duration) -> (Outcome, String) {
+    pub(crate) fn finished(&mut self, task: u64, wait: Duration) -> (Outcome, String) {
         match self.until(
             "finished",
             wait,
@@ -110,7 +139,7 @@ impl Live {
         }
     }
 
-    fn steps(&self, task: u64) -> Vec<(String, StepStatus)> {
+    pub(crate) fn steps(&self, task: u64) -> Vec<(String, StepStatus)> {
         self.seen
             .iter()
             .filter_map(|e| match e {
@@ -138,7 +167,7 @@ fn fixture_app() -> Share {
     }
 }
 
-fn script(name: &str, text: &str) -> String {
+pub(crate) fn script(name: &str, text: &str) -> String {
     let p = std::env::temp_dir().join(format!("winfall-script-{name}-{}.txt", std::process::id()));
     std::fs::write(&p, text).unwrap();
     p.display().to_string()
@@ -396,7 +425,7 @@ fn approval_run(allow: Option<bool>, stop: bool) -> Option<Run> {
     Some((l.seen.clone(), outcome, text, steps))
 }
 
-fn closed(events: &[UiEvent]) -> Option<bool> {
+pub(crate) fn closed(events: &[UiEvent]) -> Option<bool> {
     events.iter().find_map(|e| match e {
         UiEvent::ApprovalClosed { approved, .. } => Some(*approved),
         _ => None,
