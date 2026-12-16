@@ -132,6 +132,9 @@ pub enum ConfirmPolicy {
     #[default]
     Deny,
     Approve,
+    /// Ask the person in the app's own dialog (`Client::set_confirm_asker`).
+    /// Without an asker, deny. A timeout, a closed dialog or a stop denies.
+    Ask,
 }
 
 /// May a command with `cmd_mode` run in a session in `session_mode`?

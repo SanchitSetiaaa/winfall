@@ -6,6 +6,8 @@
 //! client without UI, Esc twice stops everything.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -31,6 +33,44 @@ pub struct ClientConfig {
     /// `platform` in session.create (macos, windows, linux): the brain plans
     /// ctrl shortcuts on Windows and Linux. From the client name by default.
     pub platform: Option<String>,
+    /// The owner proof for a brain this app started (never the raw token).
+    /// With it, the session sends nothing but session.create until the brain
+    /// has proved the same token back.
+    pub owner: Option<OwnerProof>,
+}
+
+/// Both halves of the owner proof for one session (src/freefall/server:
+/// HMAC-SHA256 of the token over a role label and a fresh nonce). The app
+/// computes them; the core only sends the app's half and checks the brain's.
+/// After upstream PR #1310 (Windows desktop integration).
+#[derive(Clone)]
+pub struct OwnerProof {
+    pub nonce: String,
+    /// hex HMAC(token, "freefall owner app\n" + nonce), sent in session.create.
+    pub app: String,
+    /// hex HMAC(token, "freefall owner brain\n" + nonce), expected back.
+    pub brain: String,
+}
+
+impl std::fmt::Debug for OwnerProof {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OwnerProof([redacted])")
+    }
+}
+
+impl OwnerProof {
+    /// Constant-time check of the brain's proof.
+    pub fn accepts(&self, presented: Option<&str>) -> bool {
+        let Some(presented) = presented else { return false };
+        if presented.len() != 64 || presented.len() != self.brain.len() {
+            return false;
+        }
+        presented
+            .bytes()
+            .zip(self.brain.bytes())
+            .fold(0u8, |diff, (a, b)| diff | (a ^ b))
+            == 0
+    }
 }
 
 impl ClientConfig {
@@ -42,12 +82,19 @@ impl ClientConfig {
             drive_consent: false,
             confirm: ConfirmPolicy::Deny,
             platform: platform_of(client_name).map(str::to_string),
+            owner: None,
         }
     }
 }
 
 /// Drains the user's input since the last call (the OS monitor).
 pub type UserMonitor = Box<dyn FnMut() -> Vec<UserEvent>>;
+
+/// Asks the person about one `confirm.request` (`ConfirmPolicy::Ask`). It
+/// blocks the session until they answer, the countdown runs out or the task
+/// is stopped, and returns true only for an explicit Allow. While it waits no
+/// command runs, so the agent cannot act, let alone answer it.
+pub type ConfirmAsker = Box<dyn FnMut(&ConfirmRequest) -> bool>;
 
 const KEEP_FRAMES: usize = 16;
 const KEEP_TABLES: usize = 8;
@@ -108,6 +155,12 @@ pub struct Client<T: Transport> {
     /// brain messages and before every command, so takeover and Esc twice
     /// fire while a batch runs.
     monitor: Option<UserMonitor>,
+    /// `ConfirmPolicy::Ask`: the app's dialog. None: deny.
+    asker: Option<ConfirmAsker>,
+    /// Set by the app's Stop (button, tray, hotkey): polled with the user
+    /// monitor, it stops the session exactly as Esc twice does.
+    stop_signal: Option<Arc<AtomicBool>>,
+    audio_seq: u32,
     /// Local-only notes (never sent to the brain or a model).
     pub log: Vec<String>,
     pub said: Vec<String>,
@@ -139,6 +192,9 @@ impl<T: Transport> Client<T> {
             finished: Vec::new(),
             stopped: false,
             monitor: None,
+            asker: None,
+            stop_signal: None,
+            audio_seq: 0,
             log: Vec::new(),
             said: Vec::new(),
             labels: Vec::new(),
@@ -201,11 +257,19 @@ impl<T: Transport> Client<T> {
             capabilities,
             drive_consent: (self.cfg.mode == Mode::Drive).then_some(self.cfg.drive_consent),
             platform: self.cfg.platform.clone(),
+            owner_nonce: self.cfg.owner.as_ref().map(|p| p.nonce.clone()),
+            owner_proof: self.cfg.owner.as_ref().map(|p| p.app.clone()),
         };
         self.send(ev::SESSION_CREATE, &create)?;
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
             if let Some(BrainEvent::SessionCreated(c)) = self.pump(deadline - Instant::now())? {
+                if let Some(owner) = &self.cfg.owner
+                    && !owner.accepts(c.owner_proof.as_deref())
+                {
+                    self.session = None;
+                    return Err("the brain did not prove it is the one this app started; nothing was shared".into());
+                }
                 return Ok(c);
             }
         }
@@ -330,6 +394,10 @@ impl<T: Transport> Client<T> {
             Some(Incoming::Text(t)) => t,
         };
         let event = BrainEvent::parse(&text)?;
+        // An owned session acts on nothing before the brain's proof.
+        if self.session.is_none() && self.cfg.owner.is_some() && !matches!(event, BrainEvent::SessionCreated(_)) {
+            return Err("the brain sent a message before proving it is the one this app started".into());
+        }
         self.handle(&event)?;
         Ok(Some(event))
     }
@@ -354,7 +422,19 @@ impl<T: Transport> Client<T> {
                 self.run_queue()?;
             }
             BrainEvent::ConfirmRequest(r) => {
-                let approved = self.cfg.confirm == ConfirmPolicy::Approve && !self.stopped;
+                // Deny unless the policy allows it and nothing stopped the task.
+                let stop_requested = |s: &Self| s.stop_signal.as_ref().is_some_and(|f| f.load(Ordering::SeqCst));
+                let mut approved = !self.stopped
+                    && !stop_requested(self)
+                    && match (self.cfg.confirm, self.asker.as_mut()) {
+                        (ConfirmPolicy::Approve, _) => true,
+                        (ConfirmPolicy::Ask, Some(ask)) => ask(r),
+                        _ => false,
+                    };
+                // Esc twice, a takeover or Stop while the person decided: no.
+                if self.poll_user()? != Decision::Ignore || self.stopped || stop_requested(self) {
+                    approved = false;
+                }
                 self.log.push(format!("confirm {:?}: {}", approved, r.summary));
                 self.send(
                     ev::CONFIRM_REPLY,
@@ -538,9 +618,57 @@ impl<T: Transport> Client<T> {
         self.monitor = Some(monitor);
     }
 
+    /// The app's dialog for `ConfirmPolicy::Ask`.
+    pub fn set_confirm_asker(&mut self, asker: ConfirmAsker) {
+        self.asker = Some(asker);
+    }
+
+    /// The app's Stop: once the flag is set, the next poll (between brain
+    /// messages and before every command) stops the session as Esc twice does.
+    pub fn set_stop_signal(&mut self, flag: Arc<AtomicBool>) {
+        self.stop_signal = Some(flag);
+    }
+
+    /// Stop now, as Esc twice: nothing queued runs, every held key and button
+    /// is let go, and the brain is told (`computer.input.nack`, scope escape),
+    /// which stops its task. Safe to repeat.
+    pub fn stop_now(&mut self) -> Result<(), String> {
+        if self.stopped {
+            return Ok(());
+        }
+        self.arbiter.kill.trigger("stopped from the app");
+        self.halt(Decision::KillAll).map(|_| ())
+    }
+
+    /// Push to talk: PCM16 at 24 kHz, mono, sent while the talk key is held.
+    pub fn send_audio(&mut self, pcm: &[u8]) -> Result<(), String> {
+        if pcm.is_empty() || pcm.len() % 2 != 0 {
+            return Err("audio: PCM16 needs whole samples".into());
+        }
+        self.audio_seq += 1;
+        let frame = media::encode(MediaKind::AudioIn, self.now(), self.audio_seq, pcm);
+        self.t.send_binary(frame)
+    }
+
+    /// The talk key was let go. `hold`: the brain only transcribes and sends
+    /// the text back (`live.transcript`, role user) for the person to check;
+    /// nothing starts until the app sends it as `input.text.append`.
+    pub fn end_audio(&mut self, hold: bool) -> Result<(), String> {
+        if hold {
+            self.send(ev::INPUT_AUDIO_END, &json!({ "hold": true }))
+        } else {
+            self.send(ev::INPUT_AUDIO_END, &json!({}))
+        }
+    }
+
     /// Feed everything the user did since the last poll to the session.
     /// Returns the strongest decision (KillAll over Interrupt over Ignore).
     pub fn poll_user(&mut self) -> Result<Decision, String> {
+        // Once: a stopped session answers later commands with a refusal.
+        if !self.stopped && self.stop_signal.as_ref().is_some_and(|f| f.load(Ordering::SeqCst)) {
+            self.stop_now()?;
+            return Ok(Decision::KillAll);
+        }
         let events = match self.monitor.as_mut() {
             Some(m) => m(),
             None => return Ok(Decision::Ignore),
@@ -654,6 +782,12 @@ impl<T: Transport> Client<T> {
         let interrupts = !matches!(self.cfg.mode, Mode::Background | Mode::Guide);
         let busy = interrupts && (!self.queue.is_empty() || !self.b.input.held().is_empty());
         let d = self.arbiter.observe(e, busy);
+        self.halt(d)
+    }
+
+    /// Act on an Interrupt or KillAll: NACK what is queued and let go of
+    /// everything held. KillAll stops the session for good.
+    fn halt(&mut self, d: Decision) -> Result<Decision, String> {
         let scope = match d {
             Decision::Ignore => return Ok(d),
             Decision::Interrupt => NackScope::UserInput,

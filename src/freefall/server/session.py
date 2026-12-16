@@ -567,7 +567,11 @@ class Session:
                 return  # a bad setting or STT: transcribe at release as before
         self.early.feed(payload, self.audio)
 
-    async def listen(self, pcm, early=None):
+    async def listen(self, pcm, early=None, hold=False):
+        """Transcribe one push to talk and start it as a task. `hold`
+        (input.audio.end hold): send the text back as live.transcript
+        (role user, final) and start nothing; the client shows it and sends
+        input.text.append if the person keeps it."""
         try:
             failure = None
             text = None
@@ -585,6 +589,9 @@ class Session:
             text = clean_transcript(text)
             if not text:
                 await self.emit("error", code="audio", message="No speech heard")
+                return
+            if hold:
+                await self.emit("live.transcript", role="user", text=text, final=True)
                 return
             failure = "Speech recognized. Task did not start."
             if is_stop(text):
@@ -693,7 +700,8 @@ class Session:
                 # were released (instant commands).
                 self.request_pointer = _point(d.get("pointer"))
                 early, self.early = self.early, None
-                self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early))
+                hold = d.get("hold") is True
+                self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early, hold=hold))
                 self.audio.clear()
             case "input.text.append":
                 self.request_pointer = _point(d.get("pointer"))
