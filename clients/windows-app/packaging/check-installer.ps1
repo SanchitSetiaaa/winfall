@@ -15,7 +15,9 @@
     its assistant ends too;
   - the uninstaller removes the folder, the shortcuts, the uninstall entry
     and the "start with Windows" entry, and with -DeleteAppData also
-    %APPDATA%\Winfall and the keys in Credential Manager.
+    %APPDATA%\Winfall and the keys in Credential Manager (a stand-in key is
+    saved first, so there is one to remove; the check refuses to run where a
+    Winfall key is already saved).
 
   It never shares a screen, runs a task, or sends anything anywhere: the
   assistant runs Winfall's offline Demo model.
@@ -38,6 +40,9 @@ $Shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "Winfall.lnk"
 $Data = Join-Path $env:APPDATA "Winfall"
 if (Test-Path -LiteralPath $UninstKey) { throw "Winfall is already installed for this user: run this on a test PC" }
 if ($DeleteAppData -and (Test-Path -LiteralPath $Data)) { throw "$Data exists: run this on a test PC" }
+function Saved-Keys { , @(cmdkey /list | Select-String -SimpleMatch "Winfall/") }
+# The check removes every Winfall key: never run where someone saved one.
+if ($DeleteAppData -and (Saved-Keys).Count -gt 0) { throw "a Winfall key is saved in Credential Manager: run this on a test PC" }
 $Setup = (Resolve-Path -LiteralPath $Setup).Path
 $Dir = Join-Path ([IO.Path]::GetTempPath()) ("winfall-check-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
 $Failures = [Collections.Generic.List[string]]::new()
@@ -123,6 +128,12 @@ Check (Wait-Until { (Brain-Processes).Count -eq 0 } 15) "when Winfall ends, its 
 Get-Process -Name "Winfall" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe } | Stop-Process -Force
 
 Write-Host "uninstall"
+if ($DeleteAppData) {
+  # A stand-in key (not a real one), saved as Winfall saves keys, so the
+  # uninstaller has one to remove.
+  cmdkey "/generic:Winfall/DEEPSEEK_API_KEY" "/user:Winfall" "/pass:sk-winfall-test-0000000000" | Out-Null
+  Check ((Saved-Keys).Count -eq 1) "a stand-in key is saved before uninstalling"
+}
 $UninstallArgs = @("/S")
 if ($DeleteAppData) { $UninstallArgs += "/DELETEAPPDATA" }
 Start-Process -FilePath (Join-Path $Dir "uninstall.exe") -ArgumentList $UninstallArgs -Wait | Out-Null
@@ -137,8 +148,7 @@ Check (-not (Test-Path -LiteralPath $UninstKey)) "the uninstall entry is gone"
 Check ($null -eq (Get-ItemProperty -LiteralPath $RunKey -Name "Winfall" -ErrorAction SilentlyContinue)) "no 'start with Windows' entry is left"
 if ($DeleteAppData) {
   Check (-not (Test-Path -LiteralPath $Data)) "%APPDATA%\Winfall is gone"
-  $Saved = @(cmdkey /list | Select-String -SimpleMatch "Winfall/")
-  Check ($Saved.Count -eq 0) "no Winfall key is left in Credential Manager"
+  Check ((Saved-Keys).Count -eq 0) "no Winfall key is left in Credential Manager"
 }
 Check ((Brain-Processes).Count -eq 0) "no assistant process is left"
 
