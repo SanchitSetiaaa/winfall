@@ -53,11 +53,11 @@ function Wait-Until([scriptblock] $Test, [int] $Seconds) {
   return [bool] (& $Test)
 }
 function Brain-Processes {
-  @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
+  , @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
     Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($Dir, [StringComparison]::OrdinalIgnoreCase) })
 }
 function Listening([int] $ProcessId) {
-  @(Get-NetTCPConnection -State Listen -OwningProcess $ProcessId -ErrorAction SilentlyContinue)
+  , @(Get-NetTCPConnection -State Listen -OwningProcess $ProcessId -ErrorAction SilentlyContinue)
 }
 
 Write-Host "install (current user, silent) to $Dir"
