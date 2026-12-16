@@ -173,7 +173,9 @@ fn a_demo_preview_on_the_real_desktop_plans_and_touches_nothing() {
     l.ready();
     let id = l
         .core
-        .start_task("Type hello".into(), TaskMode::Preview, fx.share())
+        // Not "Type hello": the assistant answers that with its instant
+        // shortcut (one step), without the Demo's script.
+        .start_task("Write a short thank-you note".into(), TaskMode::Preview, fx.share())
         .unwrap();
     let (outcome, summary) = l.finished(id, Duration::from_secs(60));
     assert_eq!(outcome, Outcome::Done, "{summary} {:#?}", l.seen);
