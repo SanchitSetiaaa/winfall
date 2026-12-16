@@ -1,0 +1,6 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+# Staged by packaging/stage-brain.ps1 (the bundled Python and brain).
+src-tauri/brain/

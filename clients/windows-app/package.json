@@ -1,0 +1,24 @@
+{
+  "name": "winfall",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "tauri": "tauri",
+    "icons": "tauri icon assets/winfall-icon.png"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2",
+    "jsdom": "31.3.0"
+  }
+}

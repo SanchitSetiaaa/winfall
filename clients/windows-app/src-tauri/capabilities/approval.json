@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "approval",
+  "description": "The approval dialog: it can read the open question, answer it, and stop the task. Nothing else.",
+  "windows": ["approval"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-approval-current",
+    "allow-approval-shown",
+    "allow-approval-armed",
+    "allow-approval-answer",
+    "allow-stop-task",
+    "allow-get-state",
+    "allow-uses-mica"
+  ]
+}
