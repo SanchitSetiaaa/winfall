@@ -257,7 +257,11 @@ fn drive(
                 if let Some(m) = &monitor {
                     let fresh = (m.borrow_mut())();
                     buf.borrow_mut().extend(fresh);
-                    return esc_twice(&buf.borrow());
+                    if esc_twice(&buf.borrow()) {
+                        // Esc twice stops the whole task, not only this question.
+                        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+                        return true;
+                    }
                 }
                 false
             };
