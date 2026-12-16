@@ -167,6 +167,34 @@ fn fixture_app() -> Share {
     }
 }
 
+/// End a process at once, as a crash would.
+fn kill_hard(pid: u32) {
+    let ok = if cfg!(windows) {
+        std::process::Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .stdout(std::process::Stdio::null())
+            .status()
+    } else {
+        std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status()
+    }
+    .unwrap();
+    assert!(ok.success(), "could not end {pid}");
+}
+
+fn alive(pid: u32) -> bool {
+    if cfg!(windows) {
+        let out = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
+    } else {
+        std::path::Path::new(&format!("/proc/{pid}")).exists()
+    }
+}
+
 pub(crate) fn script(name: &str, text: &str) -> String {
     let p = std::env::temp_dir().join(format!("winfall-script-{name}-{}.txt", std::process::id()));
     std::fs::write(&p, text).unwrap();
@@ -280,10 +308,7 @@ fn a_brain_that_dies_is_restarted_and_works_again() {
     };
     l.ready();
     let pid = l.core.brain_pid().unwrap();
-    std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .status()
-        .unwrap();
+    kill_hard(pid);
     l.seen.clear();
     l.until("restarting", Duration::from_secs(10), |e| {
         matches!(e, UiEvent::Assistant { status: AssistantStatus::Restarting, message: Some(m) } if m.contains("stopped"))
@@ -525,16 +550,13 @@ fn quitting_leaves_no_brain_running() {
     };
     l.ready();
     let pid = l.core.brain_pid().unwrap();
-    assert!(std::path::Path::new(&format!("/proc/{pid}")).exists());
+    assert!(alive(pid));
     l.core.shutdown();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while std::path::Path::new(&format!("/proc/{pid}")).exists() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(50));
+    while alive(pid) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
     }
-    assert!(
-        !std::path::Path::new(&format!("/proc/{pid}")).exists(),
-        "brain {pid} still running"
-    );
+    assert!(!alive(pid), "brain {pid} still running");
     assert!(l.core.start_task("x".into(), TaskMode::Preview, Share::Screen).is_err());
 }
 
