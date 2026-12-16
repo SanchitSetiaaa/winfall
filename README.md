@@ -300,6 +300,10 @@ Swift tests run offline (no capture, no microphone, no posted input; one test st
 cd app && ./scripts/test.sh                # use this rather than plain `swift test` with only the Command Line Tools
 ```
 
+## Winfall: the Windows app
+
+Winfall is a Windows 11 desktop app for the same agent, in [`clients/windows-app`](clients/windows-app/README.md). Its first run includes a Demo that needs no key, and it has model keys kept in Windows Credential Manager, a Preview / Guide me / Do it choice, an app picker for Private mode, approvals in an always-on-top window, a large Stop, a floating bar, push to talk and an installer that bundles the brain. It is a test build: built and tested on Linux with simulated sharing, not yet run on Windows. See its README for screenshots, build steps and known limits.
+
 ## Use it from other agents (MCP)
 
 `freefall mcp` serves MCP over stdio. For HTTP, set `FREEFALL_MCP_TOKEN` to a random secret generated with `openssl rand -hex 32`, start `freefall mcp --http 127.0.0.1:8766`, and send `Authorization: Bearer <token>` on every request to `http://127.0.0.1:8766/mcp`. Put your provider keys in the environment the server starts in. If a client cannot find `freefall`, use the full path from `command -v freefall`.
