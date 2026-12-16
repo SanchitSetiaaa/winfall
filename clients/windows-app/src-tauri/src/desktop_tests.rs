@@ -287,3 +287,35 @@ fn stop_on_the_real_desktop_ends_the_task_at_once_and_lets_go_of_everything() {
     assert!(nothing_held().is_empty(), "held: {:?}", nothing_held());
     assert!(fx.pressed().is_empty());
 }
+
+#[test]
+fn a_key_is_kept_in_credential_manager_only_and_forgotten_on_request() {
+    use crate::secrets::{CredentialManager, KeyStore};
+    if std::env::var("WINFALL_DESKTOP_E2E").as_deref() != Ok("1") {
+        eprintln!("skipped: set WINFALL_DESKTOP_E2E=1 to use this PC's Credential Manager");
+        return;
+    }
+    let (store, name) = (CredentialManager, "DEEPSEEK_API_KEY");
+    // Never touch a key someone saved: only an empty slot is used.
+    if store.get(name).unwrap().is_some() {
+        eprintln!("skipped: a {name} is already saved on this PC");
+        return;
+    }
+    let listed = || {
+        let out = Command::new("cmdkey").arg("/list").output().expect("cmdkey");
+        String::from_utf8_lossy(&out.stdout).contains(&format!("Winfall/{name}"))
+    };
+    let dummy = "sk-winfall-test-0000000000";
+    store.set(name, dummy).unwrap();
+    assert_eq!(store.get(name).unwrap().as_deref(), Some(dummy));
+    assert!(store.has(name));
+    assert!(listed(), "saved in Windows Credential Manager as Winfall/{name}");
+    // Names the app does not offer are refused, saved or read.
+    assert!(store.set("PATH", dummy).is_err());
+    assert!(store.get("PATH").is_err());
+    store.delete(name).unwrap();
+    assert_eq!(store.get(name).unwrap(), None);
+    assert!(!listed());
+    // Forgetting what is not there is fine (the uninstaller does that).
+    store.delete(name).unwrap();
+}
