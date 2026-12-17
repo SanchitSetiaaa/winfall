@@ -818,11 +818,15 @@ fn open_is_planned_in_dry_run_and_never_leaves_the_target() {
     let (mut c, mut brain, h) = session(Mode::Background, true);
     let r = command(&mut brain, &mut c, open("Notepad", "background"));
     assert_eq!(r[0]["error"], json!("off_target_app"));
+    // The shared app is open already: done, with nothing posted.
     let r = command(&mut brain, &mut c, open("fixtureapp.exe", "background"));
-    assert_eq!(
-        r[0]["error"],
-        json!("bad_command: this client cannot open apps or folders yet")
-    );
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    assert_eq!(r[0]["observed"], json!({"via": "already-open"}));
+    assert!(h.posted.borrow().is_empty());
+    // With no shared app, background mode refuses before anything opens.
+    let (mut c, mut brain, h) = session(Mode::Background, false);
+    let r = command(&mut brain, &mut c, open("Notepad", "background"));
+    assert_eq!(r[0]["error"], json!("no_target_app"));
     assert!(h.posted.borrow().is_empty());
 }
 
