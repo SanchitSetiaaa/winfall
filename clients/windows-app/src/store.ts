@@ -82,7 +82,21 @@ function apply(e: UiEvent): void {
   changed();
 }
 
-export async function start(): Promise<void> {
+/** Listen to the app, then read its state; a few tries while it starts. */
+export async function start(tries = 5): Promise<void> {
   await onEvent(apply);
-  setState(await api.state());
+  let last: unknown = null;
+  for (let i = 0; i < tries; i++) {
+    let s: StateView;
+    try {
+      s = await api.state();
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+      continue;
+    }
+    setState(s);
+    return;
+  }
+  throw last;
 }

@@ -2,7 +2,7 @@
 // Settings. Esc twice anywhere in the window stops a running task (the
 // Windows input hooks catch it everywhere else).
 import "./styles.css";
-import { api, onNavigate } from "./api";
+import { api, errorText, onNavigate } from "./api";
 import { applyTheme, fill, h } from "./dom";
 import { EscTwice, assistantText } from "./model";
 import { store, subscribe, start, changed } from "./store";
@@ -39,7 +39,31 @@ export function go(p: Page): void {
   main.focus({ preventScroll: true });
 }
 
+/** Something went wrong: say what, in the window, with a way to retry. */
+function problem(what: string, e: unknown): void {
+  console.error(what, e);
+  const detail = e instanceof Error ? `${e.name}: ${e.message}` : errorText(e);
+  fill(
+    main,
+    h(
+      "div",
+      { class: "banner bad", role: "alert" },
+      h("div", { class: "grow" }, h("p", {}, what), h("p", { class: "muted" }, `Details: ${detail}`)),
+      h("button", { type: "button", onclick: () => location.reload() }, "Try again"),
+    ),
+  );
+  mounted = null;
+}
+
 function render(): void {
+  try {
+    draw();
+  } catch (e) {
+    problem("Winfall could not show this page.", e);
+  }
+}
+
+function draw(): void {
   const s = store.state;
   if (!s) return;
   applyTheme(s.settings.theme);
@@ -91,15 +115,8 @@ async function boot(): Promise<void> {
   });
   try {
     await start();
-  } catch {
-    fill(
-      main,
-      h(
-        "div",
-        { class: "banner bad", role: "alert" },
-        h("p", { class: "grow" }, "Winfall could not open its settings. Quit Winfall from the tray and open it again."),
-      ),
-    );
+  } catch (e) {
+    problem("Winfall could not start.", e);
   }
   changed();
 }
