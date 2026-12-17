@@ -550,6 +550,33 @@ pub fn brain_error(code: &str, message: &str) -> Option<String> {
                 "The model could not answer. Try again, or use Test connection in Settings.".into()
             }
         }
+        // The assistant ended the task itself; its message may quote the
+        // screen, so only its reason is matched, never shown.
+        "stopped" => {
+            if has(&["esc pressed twice"]) {
+                "Stopped: Esc was pressed twice.".into()
+            } else if has(&["failed or denied", "was denied", "failed"]) {
+                "Winfall stopped because a step could not be done. The step marked Not done says why.".into()
+            } else if has(&["no fresh frame"]) {
+                "Winfall stopped: the shared app's window stopped changing on screen. Try again.".into()
+            } else if has(&["frame guard"]) {
+                "Winfall stopped: another app's window showed up in what was shared.".into()
+            } else {
+                "Winfall stopped before finishing. Try again, or try Preview to see its plan.".into()
+            }
+        }
+        "unverified" => "Winfall could not confirm the task was done. Check the app.".into(),
+        "instant" => {
+            if has(&["target app"]) {
+                "That is outside the app you shared, so it was not done.".into()
+            } else if has(&["guide mode"]) {
+                "Guide me only shows and explains.".into()
+            } else if has(&["no app or folder"]) {
+                "Winfall could not find that app. Open it yourself and share it.".into()
+            } else {
+                "That could not be done here. Try saying it in more words.".into()
+            }
+        }
         _ if m.contains("key") => "The model refused the request. Check your key in Settings.".into(),
         _ => return None,
     })
@@ -597,6 +624,23 @@ mod tests {
         assert!(check_request(&req("type hi", TaskMode::Do, notepad(), false)).is_ok());
         assert!(check_request(&req("type hi", TaskMode::Do, Share::Screen, true)).is_ok());
         assert!(check_request(&req("look", TaskMode::Preview, Share::Screen, false)).is_ok());
+    }
+
+    #[test]
+    fn a_stop_by_the_assistant_says_why_in_plain_words() {
+        let why = |code, msg| brain_error(code, msg).unwrap();
+        assert!(why("stopped", "Task stopped: command failed or denied").contains("a step could not be done"));
+        assert!(why("stopped", "Task stopped: Esc pressed twice").contains("Esc was pressed twice"));
+        assert!(why("stopped", "Task stopped").starts_with("Winfall stopped before finishing"));
+        assert!(
+            why(
+                "instant",
+                "“Open Paint” did not run: this session only acts in its target app"
+            )
+            .contains("outside the app")
+        );
+        // The assistant's own text (which can quote the screen) is never shown.
+        assert!(!why("stopped", "Task stopped: typed secret-123 failed").contains("secret-123"));
     }
 
     #[test]
