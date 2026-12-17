@@ -18,14 +18,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
 
 let browser = null;
+let why = null;
 for (let i = 0; i < 60 && !browser; i++) {
   try {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-  } catch {
+  } catch (e) {
+    why = e;
     await sleep(1000);
   }
 }
-if (!browser) throw new Error("the Winfall window never opened its debug port");
+if (!browser) throw new Error(`the Winfall window never opened its debug port: ${why?.message ?? why}`);
 
 let main = null;
 for (let i = 0; i < 30 && !main; i++) {
