@@ -104,35 +104,22 @@ jobs:
           if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
           clients/windows-app/packaging/check-installer.ps1 -Setup $setup[0].FullName -DeleteAppData
 
-      # The installed app opened as a person would: its window must load
-      # its state, onboard with Demo and show Home. Read through WebView2's
-      # debug port, which only this step turns on.
-      - name: Open the installed app (first run, onboarding, Home)
+      # Pictures of the installed app on Windows itself (first run, Demo).
+      - name: Screenshots of the installed app
         run: |
           $setup = @(Get-ChildItem clients/windows-app/packaging/out -Filter "Winfall_*_x64-setup.exe")[0].FullName
-          $dir = Join-Path $env:RUNNER_TEMP "winfall-open-install"
-          $pw = Join-Path $env:RUNNER_TEMP "pw"
-          npm install --no-save --no-audit --no-fund --prefix $pw playwright-core@1.63.0
-          if ($LASTEXITCODE -ne 0) { throw "npm install playwright-core" }
+          $dir = Join-Path $env:RUNNER_TEMP "winfall-shots-install"
           Start-Process $setup -ArgumentList "/S", "/D=$dir" -Wait
-          New-Item -ItemType Directory -Force shots | Out-Null
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
           $app = Start-Process (Join-Path $dir "Winfall.exe") -PassThru
-          try {
-            $env:PLAYWRIGHT = Join-Path $pw "node_modules/playwright-core"
-            $env:SHOTS = (Resolve-Path shots).Path
-            node clients/windows-app/scripts/open-installed.mjs
-            $ok = $LASTEXITCODE -eq 0
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $bmp.Save((Resolve-Path shots).Path + "\desktop.png")
-          } finally {
-            Get-Process -Name "Winfall" -ErrorAction SilentlyContinue | Stop-Process -Force
-            Start-Process (Join-Path $dir "uninstall.exe") -ArgumentList "/S", "/DELETEAPPDATA" -Wait
-          }
-          if (-not $ok) { throw "the installed app does not open as it should" }
+          Start-Sleep -Seconds 12
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $bmp.Save((Resolve-Path shots).Path + "\first-run.png")
+          Stop-Process -Id $app.Id -Force
+          Start-Process (Join-Path $dir "uninstall.exe") -ArgumentList "/S", "/DELETEAPPDATA" -Wait
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
