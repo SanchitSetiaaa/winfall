@@ -319,3 +319,48 @@ fn a_key_is_kept_in_credential_manager_only_and_forgotten_on_request() {
     // Forgetting what is not there is fine (the uninstaller does that).
     store.delete(name).unwrap();
 }
+
+#[test]
+fn a_do_it_click_reaches_the_shared_app_under_another_window() {
+    use freefall_client_core::lines::Button;
+    use freefall_client_core::plan::PlannedEvent;
+    use freefall_client_core::protocol::Mode;
+    let Some(shared) = fixture() else { return };
+    // A second copy opens at the same place, on top: what Winfall's own
+    // window does to the shared app after Start.
+    let cover = fixture().unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let mut p = crate::platform::current()
+        .prepare(&shared.share(), Mode::Background)
+        .unwrap();
+    let target = p.binding.unwrap();
+    // The shared copy's button (its window is at 120,120 with a 1 px border).
+    let (x, y) = (291.0, 248.0);
+    let click = [
+        PlannedEvent::MouseMove { x, y },
+        PlannedEvent::MouseDown { button: Button::Left },
+        PlannedEvent::MouseUp { button: Button::Left },
+    ];
+    p.backends
+        .input
+        .post(&click, Mode::Background, Some(target))
+        .expect("a click on the shared app, even under another window");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut pressed = Vec::new();
+    while pressed.is_empty() && Instant::now() < deadline {
+        pressed = shared.pressed();
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(!pressed.is_empty(), "the shared copy's button was pressed");
+    assert!(cover.pressed().is_empty(), "the window on top was never touched");
+    // A point outside every window of the shared app is still refused.
+    let outside = [
+        PlannedEvent::MouseMove { x: 5.0, y: 5.0 },
+        PlannedEvent::MouseDown { button: Button::Left },
+        PlannedEvent::MouseUp { button: Button::Left },
+    ];
+    assert_eq!(
+        p.backends.input.post(&outside, Mode::Background, Some(target)),
+        Err("off_target_window".to_string())
+    );
+}

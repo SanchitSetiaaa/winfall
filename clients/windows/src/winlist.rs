@@ -138,6 +138,19 @@ pub fn paint_order(windows: &[(isize, WindowInfo)], binding: TargetBinding) -> V
         .collect()
 }
 
+/// The target's window under a screen point, from `paint_order` (bottom
+/// first): the topmost of the target's windows whose rect holds the point,
+/// whatever other app covers it. Background mode posts there, so a click
+/// lands in the shared app even under Winfall's own window. None when the
+/// point is outside every window of the target.
+pub fn target_window_at(order: &[(isize, [f64; 4])], x: f64, y: f64) -> Option<isize> {
+    order
+        .iter()
+        .rev()
+        .find(|(_, r)| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3])
+        .map(|(h, _)| *h)
+}
+
 /// The first non-null window of `candidates` (focus, caret, active), else
 /// `fallback` (the target's topmost window). Background keys go there.
 pub fn first_window(candidates: &[isize], fallback: isize) -> isize {
@@ -214,6 +227,19 @@ const TERMINAL: &str = "WindowsTerminal";
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_targets_window_under_a_point_is_its_topmost_one_there() {
+        // Bottom first: a main window, then a dialog over part of it.
+        let order = [(1, [100.0, 100.0, 400.0, 300.0]), (2, [150.0, 150.0, 100.0, 80.0])];
+        assert_eq!(super::target_window_at(&order, 120.0, 120.0), Some(1));
+        assert_eq!(super::target_window_at(&order, 160.0, 160.0), Some(2));
+        // The right and bottom edges are outside, as in Windows' rects.
+        assert_eq!(super::target_window_at(&order, 500.0, 120.0), None);
+        assert_eq!(super::target_window_at(&order, 120.0, 400.0), None);
+        assert_eq!(super::target_window_at(&order, 50.0, 50.0), None);
+        assert_eq!(super::target_window_at(&[], 120.0, 120.0), None);
+    }
+
     use super::*;
 
     fn raw(hwnd: isize, pid: u32, bounds: [i32; 4]) -> RawWindow {
