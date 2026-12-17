@@ -1,26 +1,39 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/freefall-logo-light.png">
-    <img src="assets/freefall-logo-light.png" alt="Freefall" width="320">
-  </picture>
+  <img src="clients/windows-app/src-tauri/icons/128x128.png" alt="" width="96"><br>
+  Winfall
 </h1>
 
+<p align="center"><b>Tell your Windows PC what to do. Winfall looks at the app you choose and does it, one step at a time, with you in control.</b></p>
+
 <p align="center">
-  <a href="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml"><img src="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Windows-11-0078D4" alt="Windows 11">
+  <img src="https://img.shields.io/badge/status-test%20build-orange" alt="Test build">
 </p>
 
-<p align="center"><b>The #1 open-source alternative to OpenAI Skydive. Talk, it clicks.</b></p>
+Winfall is a voice and screen assistant for Windows 11 for people who never open a terminal. Type or say a task, pick the one app it may see, and choose how far it goes:
 
-<p align="center">
-  <img src="assets/freefall-hook-talk-small.gif" alt="Freefall in motion: you say what you want, and the Freefall companion flies to the right spot on screen and does it." width="420">
-</p>
+- **Preview** (the default): it plans every step and touches nothing.
+- **Guide me**: it shows you where to click.
+- **Do it**: it does the steps in that app, and asks before anything that matters. Deny is the default, and a big Stop button (or Esc twice) ends everything at once.
 
-Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine. It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
+Your model keys stay in Windows Credential Manager. A Demo works with no key and no internet. No telemetry.
 
-## Install
+## Download
+
+The test installer (`Winfall_0.1.0_x64-setup.exe`) is built by CI: open the latest green [Winfall run](https://github.com/SanchitSetiaaa/winfall/actions/workflows/winfall.yml?query=branch%3Awinfall-app) and download `winfall-windows`. It is not signed yet, so Windows SmartScreen will warn: choose **More info → Run anyway**.
+
+Details, screenshots, build steps and known limits: [clients/windows-app/README.md](clients/windows-app/README.md).
+
+## Credits
+
+Winfall is built on [Freefall](https://github.com/walidboulanouar/freefall) by the Freefall contributors (MIT License, see [LICENSE](LICENSE)). It reuses Freefall's agent, safety gate, and Windows capture and input code. The rest of this page is Freefall's own documentation for that engine.
+
+---
+
+# The engine: Freefall
+
+## Install (Freefall for macOS)
 
 macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#intel-mac)). Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/walidboulanouar/freefall/releases).
 
