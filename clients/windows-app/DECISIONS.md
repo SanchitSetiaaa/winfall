@@ -166,7 +166,16 @@ mode checks, loopback-only binding or Esc twice was removed or loosened.
   backends and the real Python brain. The real app ran under Xvfb for
   screenshots, and the Rust code was type-checked and linted for
   `x86_64-pc-windows-msvc`.
-- **What did not.** Nothing has run on Windows from here. The Windows tests
-  (`src/desktop_tests.rs`, fixture app only) and the installer check run in
-  `.github/workflows/winfall.yml` on `windows-latest`, or on a Windows test
-  PC.
+- **What ran on Windows.** The CI workflow (`.github/workflows/winfall.yml`)
+  on GitHub's `windows-latest` machine:
+  - the app's tests with the real assistant;
+  - the desktop tests (`src/desktop_tests.rs`, fixture app only): the app
+    list, a Demo preview, Allow refused until the person's own key press
+    after the pause (a mouse that only moves is refused too), Deny, Esc
+    twice, Stop letting go of every key, and a key round trip through
+    Credential Manager;
+  - the installer: built with the pinned, checked Python; installed,
+    checked, and removed by `check-installer.ps1 -DeleteAppData`.
+- **What did not.** Nothing ran on a Windows 11 PC with a person at it: the
+  look of the windows, the tray, the hotkeys, the microphone, and a task with
+  a real model.

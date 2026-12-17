@@ -12,11 +12,15 @@ clicks and typing. You need no terminal. It:
 Winfall is built on [Freefall](https://github.com/walidboulanouar/freefall)
 by the Freefall contributors, under the MIT License (see [LICENSE](../../LICENSE)).
 
-> **Status: test build.** Everything below was built and tested on Linux
-> with simulated screen sharing and the real assistant. The Windows-only
-> parts (screen capture, UI Automation, input, the tray, hotkeys, Credential
-> Manager, the microphone and the installer) are written and type-checked
-> for Windows. They have not yet run on Windows; see [Known limits](#known-limits).
+> **Status: test build, not signed.** On Linux: every app, interface and
+> assistant test, and the real app (the screenshots below). On Windows, in
+> the repository's CI on GitHub's `windows-latest` machine (Windows Server,
+> no person at it): the app's tests with the real assistant; the desktop
+> tests against the fixture app (the app list, screen capture, UI
+> Automation, approvals with the real input hook, Deny, Esc twice, Stop
+> letting go of every key, a key saved in Credential Manager); and the
+> installer, built, installed, checked and removed. Not yet seen on a
+> Windows 11 PC with a person at it: see [Known limits](#known-limits).
 
 ## Screenshots
 
@@ -144,17 +148,21 @@ and removing the installer.
 
 ## Known limits
 
-- **Not yet run on Windows.** The Windows parts are written and type-checked
-  but have not been seen working on a real Windows PC:
-  - capture, UI Automation and input;
-  - the tray and hotkeys;
-  - Credential Manager;
+- **Windows: seen in CI only.** The CI machine is Windows Server with no
+  person, screen to look at, microphone or speakers. These ran there and
+  passed: the app's tests with the real assistant (including a crash and
+  restart, and no process left after quitting); the desktop tests (fixture
+  app only); a key saved, read and forgotten in Credential Manager; and the
+  installer (install, the files, Settings > Apps, the Start menu entry,
+  Winfall starting its assistant on 127.0.0.1 only, a second launch, no
+  process left, and a clean uninstall that also removes a saved key).
+  These have **not** been seen on Windows yet:
+  - the windows themselves on Windows 11: Mica, the look, 100–200% scaling;
+  - the tray, the hotkeys and the floating bar;
+  - the approval window clicked by a person (the rule behind it ran);
   - the app picker's icons;
-  - the microphone;
-  - Mica;
-  - the installer.
-
-  The Windows CI workflow and the desktop tests are ready to run them.
+  - the microphone and push to talk;
+  - a task with a real model and key, in Notepad or any other app.
 - **Drive mode is not offered.** It needs every condition in
   `clients/core/src/runner.rs` to be tested on a real Windows desktop first.
 - **No local speech.** Push to talk uses OpenAI and needs an OpenAI key.

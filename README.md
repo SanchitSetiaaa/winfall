@@ -302,7 +302,7 @@ cd app && ./scripts/test.sh                # use this rather than plain `swift t
 
 ## Winfall: the Windows app
 
-Winfall is a Windows 11 desktop app for the same agent, in [`clients/windows-app`](clients/windows-app/README.md). Its first run includes a Demo that needs no key, and it has model keys kept in Windows Credential Manager, a Preview / Guide me / Do it choice, an app picker for Private mode, approvals in an always-on-top window, a large Stop, a floating bar, push to talk and an installer that bundles the brain. It is a test build: built and tested on Linux with simulated sharing, not yet run on Windows. See its README for screenshots, build steps and known limits.
+Winfall is a Windows 11 desktop app for the same agent, in [`clients/windows-app`](clients/windows-app/README.md). Its first run includes a Demo that needs no key, and it has model keys kept in Windows Credential Manager, a Preview / Guide me / Do it choice, an app picker for Private mode, approvals in an always-on-top window, a large Stop, a floating bar, push to talk and an installer that bundles the brain. It is an unsigned test build: tested on Linux, and in CI on a Windows machine (desktop tests with a test app, and the installer installed, checked and removed), but not yet on a Windows 11 PC with a person at it. See its README for screenshots, build steps and known limits.
 
 ## Use it from other agents (MCP)
 
